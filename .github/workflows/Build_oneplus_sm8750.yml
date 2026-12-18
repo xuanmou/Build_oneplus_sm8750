@@ -742,6 +742,13 @@ jobs:
           sudo rm -rf /usr/local/lib/android &
           sudo rm -rf /opt/ghc &
           sudo rm -rf /opt/hostedtoolcache/CodeQL &
+          # Fix libbpf const-qualifier build error with newer host toolchains/C23
+          if grep -q 'char \*next_path;' tools/lib/bpf/libbpf.c; then
+            sed -i 's/char \*next_path;/const char *next_path;/' tools/lib/bpf/libbpf.c
+            echo "Patched libbpf next_path const qualifier"
+          else
+            echo "libbpf next_path already patched or pattern not found"
+          fi
           make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" LD="ld.lld" HOSTLD=ld.lld O=out KCFLAGS+=-O2 KCFLAGS+=-Wno-error gki_defconfig &&
           make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="$(pwd)/cc-wrapper" LD="$(pwd)/ld-wrapper" HOSTLD=ld.lld O=out KCFLAGS+=-O2 KCFLAGS+=-Wno-error Image
           LD_PRELOAD=$PRELOAD_LIBS stat ./Makefile
