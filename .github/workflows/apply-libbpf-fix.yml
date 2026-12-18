@@ -1,0 +1,57 @@
+name: Apply libbpf const-qualifier fix
+
+on:
+  push:
+    branches:
+      - fix/libbpf-c23-const
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: github.repository == 'xuanmou/Build_oneplus_sm8750'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v5
+        with:
+          ref: fix/libbpf-c23-const
+
+      - name: Patch workflow and remove temporary workflow
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          target = Path('.github/workflows/Build_oneplus_sm8750.yml')
+          text = target.read_text()
+          old = (
+              "          sudo rm -rf /opt/hostedtoolcache/CodeQL &\n"
+              "          make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC=\"ccache clang\""
+          )
+          new = (
+              "          sudo rm -rf /opt/hostedtoolcache/CodeQL &\n"
+              "          # Fix libbpf const-qualifier build error with newer host toolchains/C23\n"
+              "          if grep -q 'char \\*next_path;' tools/lib/bpf/libbpf.c; then\n"
+              "            sed -i 's/char \\*next_path;/const char *next_path;/' tools/lib/bpf/libbpf.c\n"
+              "            echo \"Patched libbpf next_path const qualifier\"\n"
+              "          else\n"
+              "            echo \"libbpf next_path already patched or pattern not found\"\n"
+              "          fi\n"
+              "          make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC=\"ccache clang\""
+          )
+          if "Fix libbpf const-qualifier build error" not in text:
+              if text.count(old) != 1:
+                  sys.exit("Expected insertion point not found exactly once")
+              target.write_text(text.replace(old, new))
+          Path('.github/workflows/apply-libbpf-fix.yml').unlink()
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/workflows/Build_oneplus_sm8750.yml .github/workflows/apply-libbpf-fix.yml
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "ci: fix libbpf const qualifier build error"
+          git push
